@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: floci
+  namespace: taskflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: floci }
+  template:
+    metadata:
+      labels: { app: floci }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: floci
+          image: floci/floci:latest
+          ports:
+            - containerPort: 4566
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: floci
+  namespace: taskflow
+spec:
+  selector: { app: floci }
+  ports:
+    - port: 4566
+      targetPort: 4566
