@@ -85,14 +85,29 @@ describe('GET /metrics', () => {
 });
 
 describe('GET /api/info', () => {
-  it('returns app info', async () => {
+  const originalAppEnv = process.env.APP_ENV;
+  afterEach(() => {
+    if (originalAppEnv === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = originalAppEnv;
+  });
+
+  it('returns app info with environment defaulting to kubernetes', async () => {
+    delete process.env.APP_ENV;
     const res = await request(app).get('/api/info');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       app: 'taskflow-api',
       version: 'dev',
       pod: require('node:os').hostname(),
+      environment: 'kubernetes',
     });
+  });
+
+  it('uses APP_ENV for environment when set', async () => {
+    process.env.APP_ENV = 'staging';
+    const res = await request(app).get('/api/info');
+    expect(res.status).toBe(200);
+    expect(res.body.environment).toBe('staging');
   });
 });
 
