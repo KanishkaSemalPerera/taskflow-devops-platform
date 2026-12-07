@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+kubeconfig*
+.DS_Store
