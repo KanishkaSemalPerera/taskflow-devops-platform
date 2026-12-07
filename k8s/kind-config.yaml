@@ -1,0 +1,14 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: taskflow
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080   # API
+        hostPort: 30080
+      - containerPort: 30030   # UI
+        hostPort: 30030
+      - containerPort: 30300   # Grafana
+        hostPort: 30300
+  - role: worker
+  - role: worker
