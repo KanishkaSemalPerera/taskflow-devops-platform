@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: taskflow-alerts
+  namespace: taskflow
+spec:
+  groups:
+    - name: taskflow
+      rules:
+        - alert: TaskflowHighErrorRate
+          expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "TaskFlow API 5xx rate above 5%"
+        - alert: TaskflowApiDown
+          expr: kube_deployment_status_replicas_available{namespace="taskflow",deployment="taskflow-api"} < 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No TaskFlow API pods available"
