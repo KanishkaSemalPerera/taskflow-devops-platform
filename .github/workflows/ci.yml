@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/taskflow-api
+
+jobs:
+  test:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run lint
+          npm test -- --coverage
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+  integration:
+    name: Terraform + integration test on Floci
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      floci:
+        image: floci/floci:latest
+        ports:
+          - 4566:4566
+    env:
+      AWS_ENDPOINT_URL: http://localhost:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform apply on Floci
+        working-directory: infra/terraform
+        run: |
+          terraform init -input=false
+          terraform fmt -check
+          terraform validate
+          terraform apply -auto-approve -input=false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Smoke test the API
+        working-directory: backend
+        run: |
+          npm ci --omit=dev
+          nohup npm start > api.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf localhost:8080/health && break; sleep 2; done
+          curl -sf -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' -d '{"title":"from-ci"}'
+          curl -sf localhost:8080/api/tasks | grep from-ci
+          curl -sf localhost:8080/metrics | grep http_requests_total
+
+  build-push:
+    name: Build, scan, push image
+    runs-on: ubuntu-latest
+    needs: integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t $IMAGE:${{ github.sha }} -t $IMAGE:latest ./backend
+      - name: Trivy scan (fail on CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --exit-code 1 --severity CRITICAL --ignore-unfixed $IMAGE:${{ github.sha }}
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push
+        run: |
+          docker push $IMAGE:${{ github.sha }}
+          docker push $IMAGE:latest
