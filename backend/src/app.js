@@ -51,7 +51,12 @@ app.get('/ready', async (req, res) => {
 app.get('/metrics', metricsHandler);
 
 app.get('/api/info', (_req, res) => {
-  res.json({ app: 'taskflow-api', version: config.appVersion, pod: os.hostname() });
+  res.json({
+    app: 'taskflow-api',
+    version: config.appVersion,
+    pod: os.hostname(),
+    environment: process.env.APP_ENV || 'kubernetes',
+  });
 });
 
 app.get('/api/tasks', async (_req, res) => {
